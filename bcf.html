@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Reto del Café</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: #1c130e; color: #f7efe8; padding: 20px;
+    }
+    .card {
+      width: 100%; max-width: 390px; background: #2b1e16; border: 1px solid #4a3326;
+      border-radius: 20px; padding: 28px 22px; text-align: center;
+      box-shadow: 0 20px 45px rgba(0,0,0,0.45);
+    }
+    h1 { margin: 0 0 8px; font-size: 1.55rem; color: #f5c16c; }
+    p { margin: 0 0 20px; font-size: 0.95rem; color: #d8c6b8; line-height: 1.4; }
+    .track {
+      position: relative; width: 100%; height: 46px; background: #140d09;
+      border-radius: 12px; overflow: hidden; border: 2px solid #593e2e; margin-bottom: 22px;
+    }
+    .target {
+      position: absolute; top: 0; bottom: 0; left: 43%; width: 14%;
+      background: linear-gradient(90deg, #d99126, #f5c16c, #d99126);
+      box-shadow: 0 0 14px rgba(245,193,108,0.6);
+    }
+    .cursor {
+      position: absolute; top: 0; bottom: 0; width: 8px; left: 0;
+      background: #ffffff; border-radius: 4px;
+      box-shadow: 0 0 12px rgba(255,255,255,0.9);
+    }
+    button {
+      width: 100%; padding: 15px; border: none; border-radius: 12px; font-size: 1.1rem;
+      font-weight: 700; cursor: pointer; transition: transform 0.08s;
+      background: #f5c16c; color: #1c130e;
+    }
+    button:active { transform: scale(0.97); }
+    button.secondary { background: #4a3326; color: #f7efe8; margin-top: 10px; font-size: 0.95rem; }
+    .hidden { display: none; }
+    .badge {
+      display: inline-block; background: #1d3b27; color: #8ef0b0; border: 1px solid #2e6b43;
+      padding: 8px 14px; border-radius: 10px; font-weight: 700; margin: 10px 0;
+      font-size: 1.05rem; letter-spacing: 0.5px;
+    }
+    .clock { font-size: 0.85rem; color: #b8a394; margin-bottom: 14px; }
+    input {
+      width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #593e2e;
+      background: #140d09; color: #fff; text-align: center; font-size: 1rem; margin-top: 8px;
+    }
+    .small { font-size: 0.8rem; color: #a69080; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>☕ El Buen Cafe</h1>
+    <p id="subtitle">Detén la barra blanca dentro de la zona dorada y llévate un <strong>café americano gratis</strong>.</p>
+
+    <div id="game-area">
+      <div class="track">
+        <div class="target" id="target"></div>
+        <div class="cursor" id="cursor"></div>
+      </div>
+      <button id="action-btn">¡DETENER!</button>
+      <p class="small">1 intento por día · Válido solo en mostrador</p>
+    </div>
+
+    <div id="win-area" class="hidden">
+      <h2 style="color:#8ef0b0; margin:6px 0;">¡GANASTE! 🎉</h2>
+      <p>Muestra esta pantalla en barra para reclamar tu café gratis.</p>
+      <div class="badge" id="win-code"></div>
+      <div class="clock" id="live-clock"></div>
+      <input type="password" id="staff-pin" placeholder="PIN del barista para canjear" inputmode="numeric" />
+      <button class="secondary" id="redeem-btn">Marcar como canjeado</button>
+    </div>
+
+    <div id="lose-area" class="hidden">
+      <h2 style="color:#f58f7c; margin:6px 0;">¡Casi! 😅</h2>
+      <p>No le diste al punto exacto, pero tienes <strong>10% de descuento</strong> en tu siguiente bebida hoy.</p>
+      <div class="badge" style="background:#3b261d; color:#f5c16c; border-color:#6b442a;">PROMO 10% · HOY</div>
+      <div class="clock" id="lose-clock"></div>
+      <p class="small">Vuelve mañana para otro intento.</p>
+    </div>
+
+    <div id="done-area" class="hidden">
+      <h2 style="color:#f5c16c; margin:6px 0;">Ya participaste hoy</h2>
+      <p id="done-msg">Tu intento de hoy ya fue registrado. ¡Gracias por jugar!</p>
+    </div>
+  </div>
+
+  <script>
+    // ====== CONFIGURACIÓN (Puedes editar estos 3 valores) ======
+    const STAFF_PIN = "1234";      // Cambia este PIN para que solo tu personal canjee
+    const TARGET_WIDTH = 6;       // Ancho de la zona dorada en % (menor = más difícil)
+    const SPEED = 3.5;            // Velocidad de la barra (mayor = más difícil)
+    // ===========================================================
+
+    //const todayKey = "reto_cafe_" + new Date().toISOString().slice(0, 10);
+    const todayKey = "reto_cafe_" + Date.now();
+    const targetEl = document.getElementById("target");
+    const cursorEl = document.getElementById("cursor");
+    const actionBtn = document.getElementById("action-btn");
+    const gameArea = document.getElementById("game-area");
+    const winArea = document.getElementById("win-area");
+    const loseArea = document.getElementById("lose-area");
+    const doneArea = document.getElementById("done-area");
+
+    const targetStart = (100 - TARGET_WIDTH) / 2;
+    const targetEnd = targetStart + TARGET_WIDTH;
+    targetEl.style.left = targetStart + "%";
+    targetEl.style.width = TARGET_WIDTH + "%";
+
+    let pos = 0, dir = 1, running = true, rafId;
+
+    function updateClock() {
+      const now = new Date();
+      const txt = "En vivo: " + now.toLocaleDateString("es-MX") + " " + now.toLocaleTimeString("es-MX");
+      const wc = document.getElementById("live-clock");
+      const lc = document.getElementById("lose-clock");
+      if (wc) wc.textContent = txt;
+      if (lc) lc.textContent = txt;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function showState(state) {
+      gameArea.classList.add("hidden");
+      winArea.classList.add("hidden");
+      loseArea.classList.add("hidden");
+      doneArea.classList.add("hidden");
+      if (state === "win") {
+        winArea.classList.remove("hidden");
+        const saved = JSON.parse(localStorage.getItem(todayKey) || "{}");
+        document.getElementById("win-code").textContent = "GANADOR · #" + (saved.code || "0000");
+      } else if (state === "lose") {
+        loseArea.classList.remove("hidden");
+      } else if (state === "redeemed") {
+        doneArea.classList.remove("hidden");
+        document.getElementById("done-msg").textContent = "Tu premio de hoy ya fue canjeado en barra. ¡Disfrútalo!";
+      }
+    }
+
+    // Revisar si ya jugó hoy en este celular
+    const savedRaw = localStorage.getItem(todayKey);
+    if (savedRaw) {
+      const saved = JSON.parse(savedRaw);
+      showState(saved.status);
+    } else {
+      animate();
+    }
+
+    function animate() {
+      if (!running) return;
+      pos += dir * SPEED;
+      if (pos >= 98) { pos = 98; dir = -1; }
+      if (pos <= 0) { pos = 0; dir = 1; }
+      cursorEl.style.left = pos + "%";
+      rafId = requestAnimationFrame(animate);
+    }
+
+    actionBtn.addEventListener("click", () => {
+      if (!running) return;
+      running = false;
+      cancelAnimationFrame(rafId);
+
+      const centerPos = pos + 1;
+      const won = centerPos >= targetStart && centerPos <= targetEnd;
+      const code = Math.floor(1000 + Math.random() * 9000);
+
+      localStorage.setItem(todayKey, JSON.stringify({ status: won ? "win" : "lose", code }));
+      setTimeout(() => showState(won ? "win" : "lose"), 350);
+    });
+
+    document.getElementById("redeem-btn").addEventListener("click", () => {
+      const pin = document.getElementById("staff-pin").value.trim();
+      if (pin === STAFF_PIN) {
+        localStorage.setItem(todayKey, JSON.stringify({ status: "redeemed" }));
+        showState("redeemed");
+      } else {
+        alert("PIN incorrecto");
+      }
+    });
+  </script>
+</body>
+</html>
